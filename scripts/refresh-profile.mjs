@@ -26,33 +26,35 @@ async function call({ fetchFn, token }, label, path, { body, allow = [] } = {}) 
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok && !allow.includes(res.status)) throw new Error(`GitHub ${label} request failed (${res.status})`);
-  return { status: res.status, json: res.ok ? await res.json() : null };
+  return { status: res.status, headers: res.headers, json: res.ok ? await res.json() : null };
 }
 
 // Newest public push or meaningful PR event outside the profile repo, re-checked as public.
 async function latestPublic(ctx, login, now) {
-  const { json: events } = await call(ctx, 'events', `/users/${login}/events/public?per_page=100`);
   const own = `${login}/${login}`.toLowerCase();
   const cutoff = now.getTime() - STALE_DAYS * 864e5;
   const rejected = new Set();
-  for (const e of events) {
-    const p = e.payload ?? {};
-    const meaningful =
-      e.type === 'PushEvent' ||
-      (e.type === 'PullRequestEvent' &&
-        (['opened', 'reopened'].includes(p.action) || (p.action === 'closed' && p.pull_request?.merged)));
-    const name = e.repo?.name ?? '';
-    const when = Date.parse(e.created_at);
-    if (!meaningful || !REPO_NAME.test(name) || name.toLowerCase() === own) continue;
-    if (!(when >= cutoff) || rejected.has(name)) continue;
-    const { status, json: repo } = await call(ctx, 'repository', `/repos/${name}`, { allow: [404] });
-    if (status === 404 || repo.private !== false || !REPO_NAME.test(repo.full_name ?? '')) {
-      rejected.add(name);
-      continue;
+  for (let page = 1; ; page += 1) {
+    const { json: events, headers } = await call(ctx, 'events', `/users/${login}/events/public?per_page=100&page=${page}`);
+    for (const e of events) {
+      const p = e.payload ?? {};
+      const meaningful =
+        e.type === 'PushEvent' ||
+        (e.type === 'PullRequestEvent' &&
+          (['opened', 'reopened'].includes(p.action) || (p.action === 'closed' && p.pull_request?.merged)));
+      const name = e.repo?.name ?? '';
+      const when = Date.parse(e.created_at);
+      if (e.public !== true || !meaningful || !REPO_NAME.test(name) || name.toLowerCase() === own) continue;
+      if (!(when >= cutoff) || rejected.has(name)) continue;
+      const { status, json: repo } = await call(ctx, 'repository', `/repos/${name}`, { allow: [404] });
+      if (status === 404 || repo.visibility !== 'public' || repo.private !== false || !REPO_NAME.test(repo.full_name ?? '')) {
+        rejected.add(name);
+        continue;
+      }
+      return { name: repo.full_name, date: new Date(when) };
     }
-    return { name: repo.full_name, date: new Date(when) };
+    if (!headers.get('link')?.includes('rel="next"')) return null;
   }
-  return null;
 }
 
 export async function buildSection({ login, token, fetchFn = fetch, now = new Date() }) {
@@ -69,12 +71,15 @@ export async function buildSection({ login, token, fetchFn = fetch, now = new Da
   const latest = await latestPublic(ctx, login, now);
   const n = (x) => x.toLocaleString('en-US');
   const date = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const latestName = latest?.name.toLowerCase().startsWith(`${login.toLowerCase()}/`)
+    ? latest.name.split('/')[1]
+    : latest?.name;
   return [
-    `- **${n(total)}** contributions in the last year` + (anon ? `, **${n(anon)}** of them anonymous private contributions` : ''),
+    `- **${n(total)}** contributions in the past year` + (anon ? ` (**${n(anon)}** private)` : ''),
     `- **${n(repos)}** public ${repos === 1 ? 'repository' : 'repositories'}`,
     latest
-      ? `- Latest public work: [${latest.name}](https://github.com/${latest.name}) on ${date(latest.date)}`
-      : `- No public activity in the last ${STALE_DAYS} days`,
+      ? `- **Latest public repo** · [${latestName}](https://github.com/${latest.name}) (${date(latest.date)})`
+      : `- No public pushes or pull requests in the past ${STALE_DAYS} days`,
   ].join('\n');
 }
 
