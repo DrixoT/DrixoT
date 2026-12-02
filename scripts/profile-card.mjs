@@ -179,7 +179,7 @@ function year(L, s, top) {
   const y = (c) => base - (Math.sqrt(c) / Math.sqrt(max)) * (base - top - mono * 2.2); // sqrt keeps the quiet days visible
   const [start, dur] = [1.6, 2.6];
   const at = (i) => f1(start + (i / Math.max(1, days.length - 1)) * dur);
-  const pts = days.map((d, i) => `${f1(x(i))},${f1(y(d.count))}`).join(' ');
+  const pts = days.map((d, i) => `${f1(x(i))},${f1(y(d.count))}`).join(' L');
   const months = days.map((d, i) => [d, i]).filter(([d, i]) => d.date.endsWith('-01') && i > 3 && i < days.length - 4).filter((_, k) => k % L.monthStep === 0);
   const ticks = months.map(([d, i]) => `<text x="${f1(x(i))}" y="${f1(base + mono * 1.7)}">${utc(d.date).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</text>`).join('');
   const notes = [];
@@ -199,7 +199,7 @@ function year(L, s, top) {
   return `<g font-family="GMono" font-size="${mono}" fill="${C.ink}">
 <text class="fade" style="animation-delay:${start - 0.3}s" x="${x0}" y="${f1(top)}" fill="${C.ember}" font-size="${f1(mono * 0.8)}">// EVERY DAY SINCE ${md(days[0].date, true).toUpperCase()}</text>
 <line class="fade" style="animation-delay:${start - 0.3}s" x1="${x0}" x2="${x1}" y1="${f1(base)}" y2="${f1(base)}" stroke="${C.ink}" stroke-opacity=".16"/>
-<polyline class="draw" style="animation-delay:${start}s;animation-duration:${dur}s" pathLength="1" points="${pts}" fill="none" stroke="${C.ember}" stroke-width="2" stroke-linejoin="round"/>
+<path class="draw" style="animation-delay:${start}s;animation-duration:${dur}s" pathLength="1" d="M${pts}" fill="none" stroke="${C.ember}" stroke-width="2" stroke-linejoin="round"/>
 <g class="fade" style="animation-delay:${start - 0.3}s" font-size="${f1(mono * 0.82)}" fill-opacity=".58" text-anchor="middle">${ticks}</g>
 ${notes.join('\n')}
 <circle class="ripple" cx="${lx}" cy="${ly}" r="7" fill="none" stroke="${C.emberHi}" stroke-width="2"/>
@@ -231,14 +231,14 @@ export function renderCard({ total, privateCount, weeks, layout = 'wide' }) {
 .fade{animation:fade .6s ease-out backwards}
 .roll{animation:roll 1.8s ${EASE} backwards}
 .swipe{transform-box:fill-box;transform-origin:0 50%;animation:swipe .34s cubic-bezier(.3,.7,.2,1) backwards}
-.draw{stroke-dasharray:1;animation:draw linear backwards}
+.draw{animation:draw linear backwards}
 .caret{animation:fade .3s 2.4s backwards,blink 1.1s 2.7s step-end infinite}
 .ripple{opacity:0;transform-box:fill-box;transform-origin:center;animation:ripple 2.6s ${EASE} 4.4s infinite}
 @keyframes up{from{opacity:0;transform:translateY(14px)}}
 @keyframes fade{from{opacity:0}}
 @keyframes roll{from{transform:translateY(0)}}
 @keyframes swipe{from{transform:scaleX(0)}}
-@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
 @keyframes blink{50%{opacity:0}}
 @keyframes ripple{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(3.4)}}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
@@ -251,10 +251,11 @@ ${year(L, s, yTop)}
 
 export function cardAlt({ login, total, privateCount, weeks }) {
   const { days, current, longest, best } = summarize(weeks);
-  const recent = days.slice(-LAYOUTS.wide.rows).reduce((a, d) => a + d.count, 0);
+  const shown = LAYOUTS.narrow.rows; // both images show at least this many days, so the alt fits either
+  const recent = days.slice(-shown).reduce((a, d) => a + d.count, 0);
   return [
     `${login}. ${plural(total, 'contribution')} in the last year, ${n(privateCount)} of them in private repositories.`,
-    `${plural(recent, 'contribution')} in the last ${Math.min(days.length, LAYOUTS.wide.rows)} days.`,
+    `${plural(recent, 'contribution')} in the last ${Math.min(days.length, shown)} days.`,
     longest ? `Longest streak ${plural(longest, 'day')}${current ? `, current ${n(current)}` : ''}.` : '',
     best.count ? `Busiest day ${md(best.date, true)}, with ${n(best.count)}.` : '',
   ].filter(Boolean).join(' ');

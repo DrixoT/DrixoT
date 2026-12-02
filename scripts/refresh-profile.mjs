@@ -48,6 +48,7 @@ async function latestPublic(ctx, login, now) {
           (['opened', 'reopened'].includes(p.action) || (p.action === 'closed' && p.pull_request?.merged)));
       const name = e.repo?.name ?? '';
       const when = Date.parse(e.created_at);
+      if (when < cutoff) return null; // events come newest first, so nothing later can qualify
       if (e.public !== true || !meaningful || !REPO_NAME.test(name) || name.toLowerCase() === own) continue;
       if (!(when >= cutoff) || rejected.has(name)) continue;
       const { status, json: repo } = await call(ctx, 'repository', `/repos/${name}`, { allow: [404] });
@@ -115,10 +116,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const before = readFileSync(file, 'utf8');
     const { section, wide, narrow } = await buildProfile({ login, token });
     const after = splice(before, section);
-    writeFileSync(new URL('../assets/hero.svg', import.meta.url), renderHero());
-    writeFileSync(new URL('../assets/hero-narrow.svg', import.meta.url), renderHero('narrow'));
-    writeFileSync(new URL('../assets/profile.svg', import.meta.url), wide);
-    writeFileSync(new URL('../assets/profile-narrow.svg', import.meta.url), narrow);
+    // Everything is rendered before the first write, and the README goes last.
+    const outputs = { 'hero.svg': renderHero(), 'hero-narrow.svg': renderHero('narrow'), 'profile.svg': wide, 'profile-narrow.svg': narrow };
+    for (const [name, svg] of Object.entries(outputs)) writeFileSync(new URL(`../assets/${name}`, import.meta.url), svg);
     if (after !== before) writeFileSync(file, after);
     console.log('Profile refreshed');
   } catch (err) {
