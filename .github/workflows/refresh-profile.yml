@@ -26,8 +26,8 @@ jobs:
 
       - name: Commit changes
         run: |
-          git diff --quiet -- README.md && exit 0
+          git diff --quiet -- README.md assets/profile.svg assets/profile-narrow.svg && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh GitHub activity' -- README.md
+          git commit -m 'Refresh GitHub activity' -- README.md assets/profile.svg assets/profile-narrow.svg
           git push

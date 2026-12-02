@@ -1,5 +1,5 @@
-# GitHub profile scene and activity
+# GitHub profile: the private year, redacted
 
-1. Create the workstation artwork in `assets/workstation.webp`, following the visual atmosphere and composition in DESIGN.md. Use [the exploratory Stitch screen](https://stitch.withgoogle.com/projects/10454385246848240455?screen=b2979b7f130348c99d898db26cb5ea3b) as a reference for the overall hierarchy. Keep DrixoT's name clear at 375, 768, and 1280 px viewport widths.
-2. Publish the scene and native activity readout through `README.md`. Wire up a scheduled and manually triggered refresh in `.github/workflows`. Show the annual contribution and anonymized private contribution totals, public repositories, and the most recent public repository with push or pull request activity. Preserve the last successful snapshot if the API fails.
-3. Verify the refresh with live GitHub data and empty and private repository cases. Inspect the rendered README in light and dark at 375 and 1280 px, and check links, alternate text, keyboard focus, and reduced motion.
+1. Following drixot.com's diffusion theme, tokens and fonts, replace the workstation banner with an animated denoising hero (`assets/hero.svg`, `assets/hero-narrow.svg`) and the dashboard card with one typeset stats image per width (`assets/profile.svg`, `assets/profile-narrow.svg`), all rendered by `scripts/profile-card.mjs` per DESIGN.md. Embed the fonts from `scripts/fonts/`.
+2. Put the hero above the README markers. Have `scripts/refresh-profile.mjs` write all four images and a `<picture>` block (narrow source up to 600 px) between the README markers, and have the daily workflow commit the stats images and README. Keep the last good snapshot when the API fails.
+3. Verify with live data and with empty and quiet calendars. Inspect the README in light and dark at 375 and 1280 px, step through the animation frame by frame, and check reduced motion, contrast and alternate text.

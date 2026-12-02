@@ -1,15 +1,19 @@
-// Rewrites the block between the profile markers in README.md from live GitHub data.
-// Every API failure throws before the file is touched, so the last good snapshot stays.
-// Output is aggregate counts plus one public repo; nothing else is read, logged or written.
+// Rebuilds the profile images (assets/profile.svg, assets/profile-narrow.svg) and the block between the
+// profile markers in README.md from live GitHub data. Every API failure throws before any file is touched,
+// so the last good snapshot stays. Output is the public contribution calendar, aggregate counts and one public repo.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { cardAlt, esc, renderCard, renderHero } from './profile-card.mjs';
 
 const STALE_DAYS = 30;
 const MARKERS = ['<!-- profile:start -->', '<!-- profile:end -->'];
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const QUERY = `query($login: String!) { user(login: $login) {
   repositories(privacy: PUBLIC, ownerAffiliations: [OWNER]) { totalCount }
-  contributionsCollection { restrictedContributionsCount contributionCalendar { totalContributions } }
+  contributionsCollection { restrictedContributionsCount contributionCalendar {
+    totalContributions weeks { contributionDays { date contributionCount } }
+  } }
 } }`;
 
 // Error text never carries a URL or repo name: CI logs are public.
@@ -57,7 +61,7 @@ async function latestPublic(ctx, login, now) {
   }
 }
 
-export async function buildSection({ login, token, fetchFn = fetch, now = new Date() }) {
+export async function buildProfile({ login, token, fetchFn = fetch, now = new Date() }) {
   if (!token) throw new Error('GITHUB_TOKEN is not set');
   const ctx = { fetchFn, token };
   const { json } = await call(ctx, 'graphql', '/graphql', { body: { query: QUERY, variables: { login } } });
@@ -67,20 +71,32 @@ export async function buildSection({ login, token, fetchFn = fetch, now = new Da
   const anon = user.contributionsCollection.restrictedContributionsCount;
   const repos = user.repositories.totalCount;
   if (![total, anon, repos].every(Number.isInteger)) throw new Error('GitHub graphql returned unexpected counts');
-
+  const weeks = (user.contributionsCollection.contributionCalendar.weeks ?? []).map((w) =>
+    (w.contributionDays ?? []).map((d) => ({ date: d.date, count: d.contributionCount })),
+  );
+  const days = weeks.flat();
+  if (!days.length || !days.every((d) => DAY.test(d.date) && Number.isInteger(d.count) && d.count >= 0)) {
+    throw new Error('GitHub graphql returned an unexpected calendar');
+  }
   const latest = await latestPublic(ctx, login, now);
   const n = (x) => x.toLocaleString('en-US');
   const date = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const latestName = latest?.name.toLowerCase().startsWith(`${login.toLowerCase()}/`)
     ? latest.name.split('/')[1]
     : latest?.name;
-  return [
-    `- **${n(total)}** contributions in the past year` + (anon ? ` (**${n(anon)}** private)` : ''),
-    `- **${n(repos)}** public ${repos === 1 ? 'repository' : 'repositories'}`,
-    latest
-      ? `- **Latest public repo** · [${latestName}](https://github.com/${latest.name}) (${date(latest.date)})`
-      : `- No public pushes or pull requests in the past ${STALE_DAYS} days`,
+  const data = { login, total, privateCount: anon, weeks };
+  const section = [
+    '<picture>',
+    '  <source media="(max-width: 600px)" srcset="./assets/profile-narrow.svg">',
+    `  <img src="./assets/profile.svg" width="100%" alt="${esc(cardAlt(data))}">`,
+    '</picture>',
+    '',
+    `**${n(repos)}** public ${repos === 1 ? 'repository' : 'repositories'} · ` +
+      (latest
+        ? `latest public work in [${latestName}](https://github.com/${latest.name}) (${date(latest.date)})`
+        : `no public pushes or pull requests in the past ${STALE_DAYS} days`),
   ].join('\n');
+  return { section, wide: renderCard(data), narrow: renderCard({ ...data, layout: 'narrow' }) };
 }
 
 export function splice(readme, section) {
@@ -97,9 +113,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const login = process.env.GITHUB_REPOSITORY_OWNER || 'DrixoT';
     const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
     const before = readFileSync(file, 'utf8');
-    const after = splice(before, await buildSection({ login, token }));
+    const { section, wide, narrow } = await buildProfile({ login, token });
+    const after = splice(before, section);
+    writeFileSync(new URL('../assets/hero.svg', import.meta.url), renderHero());
+    writeFileSync(new URL('../assets/hero-narrow.svg', import.meta.url), renderHero('narrow'));
+    writeFileSync(new URL('../assets/profile.svg', import.meta.url), wide);
+    writeFileSync(new URL('../assets/profile-narrow.svg', import.meta.url), narrow);
     if (after !== before) writeFileSync(file, after);
-    console.log(after === before ? 'README unchanged' : 'README updated');
+    console.log('Profile refreshed');
   } catch (err) {
     console.error(`Refresh failed: ${err.message}`);
     process.exit(1);
