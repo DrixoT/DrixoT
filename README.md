@@ -6,8 +6,8 @@
 <!-- profile:start -->
 <picture>
   <source media="(max-width: 600px)" srcset="./assets/profile-narrow.svg">
-  <img src="./assets/profile.svg" width="100%" alt="DrixoT. 4,487 contributions in the last year, 3,875 of them in private repositories. 37 contributions in the last 8 days. Longest streak 67 days, current 3. Busiest day Aug 21, 2026, with 293.">
+  <img src="./assets/profile.svg" width="100%" alt="DrixoT. 4,510 contributions in the last year, 3,893 of them in private repositories. 60 contributions in the last 8 days. Longest streak 67 days, current 4. Busiest day Aug 21, 2026, with 293.">
 </picture>
 
-**14** public repositories · no public pushes or pull requests in the past 30 days
+**15** public repositories · latest public work in [dreamshiftdev/dreamshift](https://github.com/dreamshiftdev/dreamshift) (Dec 27, 2026)
 <!-- profile:end -->
